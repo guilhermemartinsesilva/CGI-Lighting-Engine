@@ -1,0 +1,578 @@
+import { buildProgramFromSources, loadShadersFromURLS, setupWebGL } from '../../libs/utils.js';
+import { length, flatten, inverse, mult, normalMatrix, perspective, lookAt, vec4, vec3, vec2, subtract, add, scale, rotate, normalize, cross } from '../../libs/MV.js';
+
+import * as dat from '../../libs/dat.gui.module.js';
+
+import * as CUBE from '../../libs/objects/cube.js';
+import * as TORUS from '../../libs/objects/torus.js';
+import * as STACK from '../../libs/stack.js';
+import * as BUNNY from '../../libs/objects/bunny.js';
+import * as CYLINDER from '../../libs/objects/cylinder.js';
+
+
+// --- CONSTANTS ---
+const MAX_LIGHTS = 3; // deve também existir nos shaders
+
+// --- UTILIDADES ---
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+// --- LIGHT DATA STRUCTURE (lado JS) ---
+function createDefaultLight() {
+  return {
+    enabled: true,
+    // 0 = point, 1 = directional, 2 = spotlight
+    type: 0,
+    // colors em 0..255 (dat.gui color control usa esta escala)
+    ambient: [30, 30, 30],
+    diffuse: [200, 200, 200],
+    specular: [255, 255, 255],
+    // geometry em world coords por defeito (transformamos para camera coords antes de enviar)
+    position: [0.0, 4.0, 0.0, 1.0], // w=1 -> point. For directional we can set w=0 or use type
+    direction: [0.0, -1.0, 0.0],
+    // spotlight params
+    aperture: 30.0, // graus
+    cutoff: 10.0,   // exponent / cutoff power
+    // attenuation
+    constantAtt: 1.0,
+    linearAtt: 0.0,
+    quadraticAtt: 0.0
+  };
+}
+
+// --- GLOBAL STATE ---
+let lights = [ createDefaultLight() ]; // começa com uma luz
+let gui;
+let lightsFolder;
+let program;
+
+// Render / GL stuff
+let canvas, gl;
+
+// Camera (usa o teu objecto camera do exemplo)
+let camera = {
+  eye: vec3(0, 2, 8),
+  at: vec3(0, 0, 0),
+  up: vec3(0, 1, 0),
+  fovy: 45,
+  aspect: 1,
+  near: 0.1,
+  far: 40
+};
+
+const INITIAL_CAMERA_STATE = JSON.parse(JSON.stringify(camera));
+
+
+let flags = {
+  depthTest: true,
+  backfaceCulling: true,
+  shading: 'phong', // 'phong' ou 'gouraud'
+  lightCoordinates: 'world'
+};
+
+// Bunny material configurável (0..255 para cores)
+let bunnyMaterial = {
+  Ka: [50, 30, 30],
+  Kd: [200, 120, 80],
+  Ks: [255, 255, 255],
+  shininess: 32.0
+};
+
+// placeholders para uniforms locations (cache)
+const U_LOC = {};
+
+function setupKeyControls() {
+    const SPEED = 0.1; // Velocidade de movimento
+    
+    // Calcula o vetor de movimento para frente/trás e lado/lado
+    window.addEventListener('keydown', function (event) {
+        const key = event.key.toLowerCase();
+        let forward = normalize(subtract(camera.at, camera.eye)); // Vetor para a frente
+        let right = normalize(cross(forward, camera.up)); // Vetor para a direita
+        let up_move = camera.up; // Vetor para cima (voo)
+
+        let moveVector = vec3(0, 0, 0);
+
+        // WASD: Movimento
+        if (key === 'w') { // Frente
+            moveVector = add(moveVector, scale(SPEED, up_move));
+        } else if (key === 's') { // Trás
+            moveVector = add(moveVector, scale(-SPEED, up_move));
+        } else if (key === 'a') { // Esquerda
+            moveVector = add(moveVector, scale(-SPEED, right));
+        } else if (key === 'd') { // Direita
+            moveVector = add(moveVector, scale(SPEED, right));
+        }
+
+        // Se houve movimento, aplica-o a eye e at
+        if (length(moveVector) > 0.001) {
+            camera.eye = add(camera.eye, moveVector);
+            camera.at = add(camera.at, moveVector);
+            event.preventDefault(); // Evita scroll da página se WASD for usado
+        }
+        
+        // RESET: Sugiro a tecla 'r' (ou 'R')
+        if (key === 'r') {
+            resetCamera();
+        }
+    });
+}
+
+// --- GUI helpers ---
+function setupGui() {
+    gui = new dat.GUI();
+
+    const optionsFolder = gui.addFolder("Options");
+    optionsFolder.add(flags, "depthTest").name("Depth test").onChange(v => {
+        if (v) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+    });
+    optionsFolder.add(flags, "backfaceCulling").name("Backface culling").onChange(v => {
+        if (v) gl.enable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE);
+    });
+    optionsFolder.add(flags, "shading", ['phong', 'gouraud']).name("Shading Mode");
+    optionsFolder.add(flags, "lightCoordinates", ['world', 'camera']).name("Light Coordinates").onChange(() => {
+        syncLightsGui();
+    });
+
+    // camera folder (replicar a UI do teu exemplo)
+    const cameraGui = gui.addFolder("Camera");
+    cameraGui.add(camera, "fovy").min(1).max(179).step(1).listen();
+    cameraGui.add(camera, "aspect").min(0).max(10).step(0.01).listen().domElement.style.pointerEvents = "none";
+    cameraGui.add(camera, "near").min(0.01).max(20).step(0.01).listen().onChange(function (v) {
+        camera.near = Math.min(camera.far - 0.5, v);
+    });
+    cameraGui.add(camera, "far").min(0.5).max(20).step(0.01).listen().onChange(function (v) {
+        camera.far = Math.max(camera.near + 0.5, v);
+    });
+
+    const eye = cameraGui.addFolder("eye");
+    eye.add(camera.eye, 0).step(0.05).min(-20).max(20).listen().name("x");
+    eye.add(camera.eye, 1).step(0.05).min(-20).max(20).listen().name("y");
+    eye.add(camera.eye, 2).step(0.05).min(-20).max(20).listen().name("z");
+
+    const at = cameraGui.addFolder("at");
+    at.add(camera.at, 0).step(0.05).min(-10).max(10).listen().name("x");
+    at.add(camera.at, 1).step(0.05).min(-10).max(10).listen().name("y");
+    at.add(camera.at, 2).step(0.05).min(-10).max(10).listen().name("z");
+
+    const up = cameraGui.addFolder("up");
+    up.add(camera.up, 0).step(0.01).min(-1).max(1).listen().name("x");
+    up.add(camera.up, 1).step(0.01).min(-1).max(1).listen().name("y");
+    up.add(camera.up, 2).step(0.01).min(-1).max(1).listen().name("z");
+
+    // Bunny material
+    const matGui = gui.addFolder("Bunny material");
+    matGui.addColor(bunnyMaterial, "Ka").name("Ka (ambient)");
+    matGui.addColor(bunnyMaterial, "Kd").name("Kd (diffuse)");
+    matGui.addColor(bunnyMaterial, "Ks").name("Ks (specular)");
+    matGui.add(bunnyMaterial, "shininess").min(1).max(256).step(1);
+
+    const guiContainer = gui.domElement;
+
+    guiContainer.addEventListener('wheel', (event) => {
+        event.stopPropagation(); 
+    });
+
+    // Lights folder + controls para adicionar/remover lights
+    lightsFolder = gui.addFolder("Lights");
+    lightsFolder.add({ addLight: addLight }, "addLight").name("Add light");
+    lightsFolder.add({ removeLight: removeLight }, "removeLight").name("Remove light");
+    syncLightsGui(); // cria a UI para as luzes existentes
+}
+
+// cria GUI para cada light (e re-cria quando muda)
+function syncLightsGui() {
+  // remove antigos folders de lights
+  const children = lightsFolder.__folders ? Object.keys(lightsFolder.__folders) : [];
+  children.forEach(name => {
+    lightsFolder.removeFolder ? lightsFolder.removeFolder(lightsFolder.__folders[name]) : delete lightsFolder.__folders[name];
+  });
+
+  // para cada luz cria um folder
+  for (let i = 0; i < lights.length; i++) {
+    (function (idx) {
+      const L = lights[idx];
+      const lf = lightsFolder.addFolder("light " + idx);
+
+      lf.add(L, "enabled").name("enabled");
+      lf.add(L, "type", { Point: 0, Directional: 1, Spotlight: 2 }).name("type").onChange(() => {
+        syncLightsGui();
+      });
+      lf.add(L, "aperture").min(0).max(90).step(1).name("aperture (deg)");
+      lf.add(L, "cutoff").min(0).max(50).step(0.1).name("cutoff (exp)");
+      lf.add(L, "constantAtt").min(0).max(5).step(0.01).name("constantAtt");
+      lf.add(L, "linearAtt").min(0).max(5).step(0.01).name("linearAtt");
+      lf.add(L, "quadraticAtt").min(0).max(5).step(0.01).name("quadraticAtt");
+
+      // NOVO: Mostrar posição apenas para luzes point e se estiver em coordenadas do mundo
+      if (L.type == 0 && flags.lightCoordinates === 'world') {
+        const posFolder = lf.addFolder("position");
+        posFolder.add(L.position, 0).step(0.01).min(-15).max(15).listen().name("x");
+        posFolder.add(L.position, 1).step(0.01).min(-5).max(10).listen().name("y");
+        posFolder.add(L.position, 2).step(0.01).min(-15).max(15).listen().name("Z");
+        posFolder.add(L.position, 3).name("w").listen().domElement.style.pointerEvents = "none";
+      } else {
+        const posFolder = lf.addFolder("position");
+        posFolder.add(L.position, 0).name("x").listen().domElement.style.pointerEvents = "none";
+        posFolder.add(L.position, 1).name("y").listen().domElement.style.pointerEvents = "none";
+        posFolder.add(L.position, 2).name("z").listen().domElement.style.pointerEvents = "none";
+        posFolder.add(L.position, 3).name("w").listen().domElement.style.pointerEvents = "none";
+      }
+
+      // NOVO: Mostrar direção apenas para luzes directional/spotlight e se estiver em coordenadas do mundo
+      if ((L.type == 1 || L.type == 2) && flags.lightCoordinates === 'world') {
+        const dirFolder = lf.addFolder("direction");
+        dirFolder.add(L.direction, 0).step(0.01).min(-1).max(1).listen().name("x");
+        dirFolder.add(L.direction, 1).step(0.01).min(-1).max(1).listen().name("y");
+        dirFolder.add(L.direction, 2).step(0.01).min(-1).max(1).listen().name("z");
+      } else {
+        const dirFolder = lf.addFolder("direction");
+        dirFolder.add(L.direction, 0).name("x").listen().domElement.style.pointerEvents = "none";
+        dirFolder.add(L.direction, 1).name("y").listen().domElement.style.pointerEvents = "none";
+        dirFolder.add(L.direction, 2).name("z").listen().domElement.style.pointerEvents = "none";
+      }
+
+      lf.addColor(L, "ambient").name("ambient (0..255)");
+      lf.addColor(L, "diffuse").name("diffuse (0..255)");
+      lf.addColor(L, "specular").name("specular (0..255)");
+
+      lf.open();
+    })(i);
+  }
+}
+
+function resetCamera() {
+    camera.eye = vec3(INITIAL_CAMERA_STATE.eye[0], INITIAL_CAMERA_STATE.eye[1], INITIAL_CAMERA_STATE.eye[2]);
+    camera.at = vec3(INITIAL_CAMERA_STATE.at[0], INITIAL_CAMERA_STATE.at[1], INITIAL_CAMERA_STATE.at[2]);
+    camera.up = vec3(INITIAL_CAMERA_STATE.up[0], INITIAL_CAMERA_STATE.up[1], INITIAL_CAMERA_STATE.up[2]);
+    camera.fovy = INITIAL_CAMERA_STATE.fovy;
+    camera.near = INITIAL_CAMERA_STATE.near;
+    camera.far = INITIAL_CAMERA_STATE.far;
+}
+
+// adiciona uma luz (se ainda houver espaço)
+function addLight() {
+  if (lights.length >= MAX_LIGHTS) return alert(`Máx. ${MAX_LIGHTS} lights atingido.`);
+  const L = createDefaultLight();
+  // posiciona-a ligeiramente deslocada
+  L.position = [ (lights.length + 1) * 2.0, 4.0, 0.0, 1.0 ];
+  lights.push(L);
+  syncLightsGui();
+}
+
+// remove a última luz
+function removeLight() {
+  if (lights.length <= 1) return alert("Deve existir pelo menos 1 luz.");
+  lights.pop();
+  syncLightsGui();
+}
+
+// --- MAIN SETUP FUNCTION ---
+function setup(shaders) {
+  // canvas & GL
+  canvas = document.getElementById('gl-canvas');
+  gl = setupWebGL(canvas);
+
+  // init primitives (adaptar se os nomes forem diferentes)
+  CUBE.init(gl);
+  TORUS.init(gl);
+  BUNNY.init(gl);
+  CYLINDER.init(gl);
+
+  // compile program
+  program = buildProgramFromSources(gl, shaders['shader.vert'], shaders['shader.frag']);
+
+  // setup GUI
+  setupGui();
+
+  // GL inicial
+  if (flags.depthTest) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+  if (flags.backfaceCulling) gl.enable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE);
+  gl.clearColor(0.0, 0.0, 0.0, 1.0);
+
+  // cache uniform locations que serão usados frequentemente (opcional)
+  cacheUniformLocations();
+
+  // evento resize e inicialização do canvas para full window
+  resizeCanvasToFullWindow();
+  window.addEventListener('resize', resizeCanvasToFullWindow);
+
+    setupKeyControls();
+  // roda render loop
+  requestAnimationFrame(render);
+
+  // interações do rato (copiado/ajustado do teu exemplo)
+  setupMouseControls();
+}
+
+// cache de locais de uniformes
+function cacheUniformLocations() {
+  // matrizes
+  U_LOC.u_model_view = gl.getUniformLocation(program, "u_model_view");
+  U_LOC.u_projection = gl.getUniformLocation(program, "u_projection");
+  U_LOC.u_normals = gl.getUniformLocation(program, "u_normals");
+
+  // shading mode
+  U_LOC.u_shading_mode = gl.getUniformLocation(program, "u_shading_mode"); // 0=gouraud,1=phong
+
+  // material (assumo MaterialInfo com campos Ka,Kd,Ks,shininess)
+  U_LOC.u_material_Ka = gl.getUniformLocation(program, "u_material.Ka");
+  U_LOC.u_material_Kd = gl.getUniformLocation(program, "u_material.Kd");
+  U_LOC.u_material_Ks = gl.getUniformLocation(program, "u_material.Ks");
+  U_LOC.u_material_shininess = gl.getUniformLocation(program, "u_material.shininess");
+
+  // lights
+  U_LOC.u_n_lights = gl.getUniformLocation(program, "u_n_lights");
+  // campos de cada light serão acedidos dinamicamente por string
+}
+
+// resize handler
+function resizeCanvasToFullWindow() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  camera.aspect = canvas.width / canvas.height;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+
+// --- MOUSE / CAMERA ROTATION (copy adapted) ---
+function setupMouseControls() {
+  let down = false;
+  let lastX = 0, lastY = 0;
+
+  function inCameraSpace(m, mView) {
+    const mInvView = inverse(mView);
+    return mult(mInvView, mult(m, mView));
+  }
+
+  canvas.addEventListener('mousemove', function (event) {
+    if (!down) return;
+    const dx = event.offsetX - lastX;
+    const dy = event.offsetY - lastY;
+    if (dx === 0 && dy === 0) return;
+
+    const d = vec2(dx, dy);
+    const axis = vec3(-dy, -dx, 0);
+    const rotation = rotate(0.5 * length(d), axis);
+
+    // recompute mView from current camera
+    const mView = lookAt(camera.eye, camera.at, camera.up);
+
+    let eyeAt = subtract(camera.eye, camera.at);
+    eyeAt = vec4(eyeAt[0], eyeAt[1], eyeAt[2], 0);
+    let newUp = vec4(camera.up[0], camera.up[1], camera.up[2], 0);
+
+    eyeAt = mult(inCameraSpace(rotation, mView), eyeAt);
+    newUp = mult(inCameraSpace(rotation, mView), newUp);
+
+    camera.eye[0] = camera.at[0] + eyeAt[0];
+    camera.eye[1] = camera.at[1] + eyeAt[1];
+    camera.eye[2] = camera.at[2] + eyeAt[2];
+
+    camera.up[0] = newUp[0];
+    camera.up[1] = newUp[1];
+    camera.up[2] = newUp[2];
+
+    lastX = event.offsetX;
+    lastY = event.offsetY;
+  });
+
+  canvas.addEventListener('mousedown', function (event) {
+    down = true;
+    lastX = event.offsetX;
+    lastY = event.offsetY;
+    gl.clearColor(0.15, 0.0, 0.0, 1.0);
+  });
+
+  canvas.addEventListener('mouseup', function (event) {
+    down = false;
+    gl.clearColor(0.0, 0.0, 0.0, 1.0);
+  });
+
+  // wheel: zoom / shift (copiado do teu exemplo)
+  window.addEventListener('wheel', function (event) {
+    if (!event.altKey && !event.metaKey && !event.ctrlKey) { // Change fovy
+      const factor = 1 - event.deltaY / 1000;
+      camera.fovy = Math.max(1, Math.min(100, camera.fovy * factor));
+    }
+    else if (event.metaKey || event.ctrlKey) {
+      // move camera forward and backwards (shift)
+      const offset = event.deltaY / 1000;
+      const dir = normalize(subtract(camera.at, camera.eye));
+      const ce = add(camera.eye, scale(offset, dir));
+      const ca = add(camera.at, scale(offset, dir));
+      camera.eye[0] = ce[0];
+      camera.eye[1] = ce[1];
+      camera.eye[2] = ce[2];
+      if (event.ctrlKey) {
+        camera.at[0] = ca[0];
+        camera.at[1] = ca[1];
+        camera.at[2] = ca[2];
+      }
+    }
+  });
+}
+
+
+// --- RENDER LOOP ---
+let mView, mProjection;
+
+function render(t) {
+  requestAnimationFrame(render);
+
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(program);
+
+  // compute camera matrices
+  mView = lookAt(camera.eye, camera.at, camera.up);
+  STACK.loadMatrix(mView);
+
+  mProjection = perspective(camera.fovy, camera.aspect, camera.near, camera.far);
+
+  // send matrices
+  gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
+  gl.uniformMatrix4fv(U_LOC.u_projection, false, flatten(mProjection));
+  gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
+
+  // shading mode uniform: 0 = gouraud, 1 = phong
+  const shadeMode = (flags.shading === 'gouraud') ? 0 : 1;
+  if (U_LOC.u_shading_mode) gl.uniform1i(U_LOC.u_shading_mode, shadeMode);
+
+  // enviar material do Bunny
+  gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array(bunnyMaterial.Ka));
+  gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array(bunnyMaterial.Kd));
+  gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array(bunnyMaterial.Ks));
+  gl.uniform1f(U_LOC.u_material_shininess, bunnyMaterial.shininess);
+
+  // ENVIO DAS LIGHTS - COM SUPORTE PARA AMBOS OS TIPOS DE COORDENADAS
+  gl.uniform1i(U_LOC.u_n_lights, lights.length);
+
+  for (let i = 0; i < lights.length; i++) {
+    const L = lights[i];
+    const base = `u_lights[${i}].`;
+
+    // enabled / type
+    gl.uniform1i(gl.getUniformLocation(program, base + "enabled"), L.enabled ? 1 : 0);
+    gl.uniform1i(gl.getUniformLocation(program, base + "type"), L.type);
+
+    // Cores (0..255)
+    gl.uniform3fv(gl.getUniformLocation(program, base + "ambient"), new Float32Array(L.ambient));
+    gl.uniform3fv(gl.getUniformLocation(program, base + "diffuse"), new Float32Array(L.diffuse));
+    gl.uniform3fv(gl.getUniformLocation(program, base + "specular"), new Float32Array(L.specular));
+
+    // NOVO: Escolher entre coordenadas do mundo ou da câmera
+    let pos_cam, ndir;
+    
+    if (flags.lightCoordinates === 'world') {
+      // Transformar de world space para camera space
+      const cameraViewMatrix = lookAt(camera.eye, camera.at, camera.up);
+      
+      // Transform position (world -> camera space)
+      const pos_world = vec4(L.position[0], L.position[1], L.position[2], L.position[3]);
+      pos_cam = mult(cameraViewMatrix, pos_world);
+
+      // Transform direction (world -> camera space)
+      const dir_world = vec4(L.direction[0], L.direction[1], L.direction[2], 0.0);
+      const dir_cam4 = mult(cameraViewMatrix, dir_world);
+      ndir = normalize([dir_cam4[0], dir_cam4[1], dir_cam4[2]]);
+    } else {
+      // Usar coordenadas da câmera diretamente (como estava antes)
+      pos_cam = vec4(L.position[0], L.position[1], L.position[2], L.position[3]);
+      ndir = normalize([L.direction[0], L.direction[1], L.direction[2]]);
+    }
+
+    gl.uniform4fv(gl.getUniformLocation(program, base + "position"), flatten(pos_cam));
+    gl.uniform3fv(gl.getUniformLocation(program, base + "direction"), new Float32Array(ndir));
+
+    // Spotlight / attenuation params
+    gl.uniform1f(gl.getUniformLocation(program, base + "aperture"), L.aperture * Math.PI / 180.0);
+    gl.uniform1f(gl.getUniformLocation(program, base + "cutoff"), L.cutoff);
+
+    gl.uniform1f(gl.getUniformLocation(program, base + "constantAtt"), L.constantAtt);
+    gl.uniform1f(gl.getUniformLocation(program, base + "linearAtt"), L.linearAtt);
+    gl.uniform1f(gl.getUniformLocation(program, base + "quadraticAtt"), L.quadraticAtt);
+  }
+
+  // desenhar cena
+  drawScene();
+}
+
+// --- DESENHO DA CENA ---
+function drawScene() {
+  // Plataforma 10 x 0.5 x 10 com face superior em y = 0
+  STACK.pushMatrix();
+  STACK.multTranslation([0, -0.25, 0]);
+  STACK.multScale([8.0, 0.5, 8.0]);
+  gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([80, 80, 80]));
+  gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([100, 100, 100]));
+  gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([10, 10, 10]));
+  gl.uniform1f(U_LOC.u_material_shininess, 5.0); // Baixo brilho
+
+  gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
+  gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
+  CUBE.draw(gl, program, gl.TRIANGLES);
+  STACK.popMatrix();
+
+
+  // Bunny
+  STACK.pushMatrix();
+  STACK.multTranslation([1.5, 0.77, 1.5]);
+  STACK.multScale([1.6, 1.6, 1.6]);
+
+  gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array(bunnyMaterial.Ka));
+  gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array(bunnyMaterial.Kd));
+  gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array(bunnyMaterial.Ks));
+  gl.uniform1f(U_LOC.u_material_shininess, bunnyMaterial.shininess);
+
+  gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
+  gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
+  BUNNY.draw(gl, program, gl.TRIANGLES);
+  STACK.popMatrix();
+
+  // TORUS
+  STACK.pushMatrix();
+  STACK.multTranslation([-1.5, 0.27, 1.5]);
+  STACK.multScale([1.6, 1.6, 1.6]);
+
+  gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([20, 20, 60]));
+  gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([80, 80, 200]));
+  gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([200, 200, 255]));
+  gl.uniform1f(U_LOC.u_material_shininess, 64.0);
+
+  gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
+  gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
+  TORUS.draw(gl, program, gl.TRIANGLES);
+  STACK.popMatrix();
+
+  // CUBE
+  STACK.pushMatrix();
+  STACK.multTranslation([-1.5, 0.75, -1.5]);
+  STACK.multScale([1.5, 1.5, 1.5]);
+
+  gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([40, 10, 10]));
+  gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([200, 60, 60]));
+  gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([255, 200, 200]));
+  gl.uniform1f(U_LOC.u_material_shininess, 32.0);
+
+  gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
+  gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
+  CUBE.draw(gl, program, gl.TRIANGLES);
+  STACK.popMatrix();
+
+  // CYLINDER
+  STACK.pushMatrix();
+  STACK.multTranslation([1.5, 0.80, -1.5]);
+  STACK.multScale([1.6, 1.6, 1.6]);
+
+  gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([10, 30, 10]));
+  gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([60, 160, 60]));
+  gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([200, 255, 200]));
+  gl.uniform1f(U_LOC.u_material_shininess, 32.0);
+
+  gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
+  gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
+  CYLINDER.draw(gl, program, gl.TRIANGLES);
+  STACK.popMatrix();
+}
+
+
+const urls = ['shader.vert', 'shader.frag'];
+loadShadersFromURLS(urls).then(shaders => setup(shaders));

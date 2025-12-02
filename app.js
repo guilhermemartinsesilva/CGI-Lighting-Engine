@@ -375,7 +375,7 @@ function updateCameraSpotlight() {
         if (L.type === 2 && L.followCamera) {
             // Define luz no espaço da câmara com a direção a apontar em frente ao longo de -Z
             L.position[0] = 0.0;
-            L.position[1] = 0.25;
+            L.position[1] = 0.25; // Colocar a luz um pouco em cima da câmara para ter o efeito de profundidade na projeção sobre os objetos
             L.position[2] = 0.0;
             L.position[3] = 1.0;
             
@@ -488,7 +488,7 @@ function setupMouseControls() {
         const axis = vec3(-dy, -dx, 0);
         const rotation = rotate(0.5 * length(d), axis);
 
-        // recalcula a mView da câmera
+        // recalcula a mView da câmara
         const mView = lookAt(camera.eye, camera.at, camera.up);
 
         let eyeAt = subtract(camera.eye, camera.at);

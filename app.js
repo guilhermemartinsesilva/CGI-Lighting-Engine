@@ -17,8 +17,8 @@ const MAX_LIGHTS = 3;
 function createDefaultLight() {
   return {
     enabled: true,
-    // 0 = point, 1 = directional, 2 = spotlight
-    type: 2,  // Start as spotlight
+    // 0 = ponto, 1 = direcional, 2 = spotlight
+    type: 2,  // Começa como spotlight
     ambient: [50, 50, 50],
     diffuse: [60, 60, 60],
     specular: [78, 69, 35],
@@ -30,14 +30,14 @@ function createDefaultLight() {
     linearAtt: 0.0,
     quadraticAtt: 0.0,
     followCamera: true,
-    isInCameraSpace: true  // Start in camera space since followCamera is true
+        isInCameraSpace: true  // Começa no espaço da câmara porque followCamera é true
   };
 }
 
 function createInitialExtraLights() {
     return [{
         enabled: true,
-        // 0 = point, 1 = directional, 2 = spotlight
+        // 0 = ponto, 1 = direcional, 2 = spotlight
         type: 0,
         ambient: [50, 50, 50],
         diffuse: [60, 60, 60],
@@ -54,7 +54,7 @@ function createInitialExtraLights() {
     },
     {
         enabled: true,
-        // 0 = point, 1 = directional, 2 = spotlight
+        // 0 = ponto, 1 = direcional, 2 = spotlight
         type: 1,
         ambient: [50, 50, 50],
         diffuse: [60, 60, 60],
@@ -96,7 +96,7 @@ let flags = {
   shading: 'phong' // 'phong' ou 'gouraud'
 };
 
-// Materials for each object (0..255 for colors)
+// Materiais para cada objeto (0..255 para cada componente das cores)
 let bunnyMaterial = {
   Ka: [180, 88, 88],
   Kd: [219, 185, 185],
@@ -132,13 +132,13 @@ let cylinderMaterial = {
   shininess: 256.0
 };
 
-// placeholders para uniforms locations
+// placeholders para localizações de uniforms
 const U_LOC = {};
 
 function setupKeyControls() {
     const SPEED = 0.1;
     
-    // Calcula o vetor de movimento para frente/trás e lado/lado
+    // Calcula o vetor de movimento para frente/trás e esquerda/direita
     window.addEventListener('keydown', function (event) {
         const key = event.key.toLowerCase();
         let forward = normalize(subtract(camera.at, camera.eye));
@@ -158,7 +158,7 @@ function setupKeyControls() {
             moveVector = add(moveVector, scale(SPEED, right));
         }
 
-        // Se houve movimento, aplica-o a eye e at
+        // Se houve movimento, aplica aos vetores eye e at
         if (length(moveVector) > 0.001) {
             camera.eye = add(camera.eye, moveVector);
             camera.at = add(camera.at, moveVector);
@@ -184,7 +184,7 @@ function setupGui() {
     });
     optionsFolder.add(flags, "shading", ['phong', 'gouraud']).name("Shading Mode");
 
-    // camera folder
+    // pasta da câmara
     const cameraGui = gui.addFolder("Camera");
     cameraGui.add(camera, "fovy").min(1).max(179).step(1).listen();
     cameraGui.add(camera, "near").min(0.01).max(20).step(0.01).listen().onChange(function (v) {
@@ -209,38 +209,38 @@ function setupGui() {
     up.add(camera.up, 1).step(0.01).min(-1).max(1).listen().name("y");
     up.add(camera.up, 2).step(0.01).min(-1).max(1).listen().name("z");
 
-    // Materials folder
+    // pasta de Materiais
     const materialsFolder = gui.addFolder("Materials");
     
-    // Floor material
+    // material do Chão
     const floorMatGui = materialsFolder.addFolder("Floor");
     floorMatGui.addColor(floorMaterial, "Ka").name("Ka (ambient)");
     floorMatGui.addColor(floorMaterial, "Kd").name("Kd (diffuse)");
     floorMatGui.addColor(floorMaterial, "Ks").name("Ks (specular)");
     floorMatGui.add(floorMaterial, "shininess").min(1).max(256).step(1);
     
-    // Bunny material
+    // material do Coelho (Bunny)
     const bunnyMatGui = materialsFolder.addFolder("Bunny");
     bunnyMatGui.addColor(bunnyMaterial, "Ka").name("Ka (ambient)");
     bunnyMatGui.addColor(bunnyMaterial, "Kd").name("Kd (diffuse)");
     bunnyMatGui.addColor(bunnyMaterial, "Ks").name("Ks (specular)");
     bunnyMatGui.add(bunnyMaterial, "shininess").min(1).max(256).step(1);
     
-    // Torus material
+    // material do Toro
     const torusMatGui = materialsFolder.addFolder("Torus");
     torusMatGui.addColor(torusMaterial, "Ka").name("Ka (ambient)");
     torusMatGui.addColor(torusMaterial, "Kd").name("Kd (diffuse)");
     torusMatGui.addColor(torusMaterial, "Ks").name("Ks (specular)");
     torusMatGui.add(torusMaterial, "shininess").min(1).max(256).step(1);
     
-    // Cube material
+    // material do Cubo
     const cubeMatGui = materialsFolder.addFolder("Cube");
     cubeMatGui.addColor(cubeMaterial, "Ka").name("Ka (ambient)");
     cubeMatGui.addColor(cubeMaterial, "Kd").name("Kd (diffuse)");
     cubeMatGui.addColor(cubeMaterial, "Ks").name("Ks (specular)");
     cubeMatGui.add(cubeMaterial, "shininess").min(1).max(256).step(1);
     
-    // Cylinder material
+    // material do Cilindro
     const cylinderMatGui = materialsFolder.addFolder("Cylinder");
     cylinderMatGui.addColor(cylinderMaterial, "Ka").name("Ka (ambient)");
     cylinderMatGui.addColor(cylinderMaterial, "Kd").name("Kd (diffuse)");
@@ -253,22 +253,22 @@ function setupGui() {
         event.stopPropagation(); 
     });
 
-    // Lights folder + controls para adicionar/remover lights
+    // pasta de Luzes + controlos para adicionar/remover luzes
     lightsFolder = gui.addFolder("Lights");
     lightsFolder.add({ addLight: addLight }, "addLight").name("Add light");
     lightsFolder.add({ removeLight: removeLight }, "removeLight").name("Remove light");
     syncLightsGui(); // cria a UI para as luzes existentes
 }
 
-// cria GUI para cada light (e re-cria quando muda)
+// cria GUI para cada luz (e re-cria quando muda)
 function syncLightsGui() {
-    // remove antigos folders de lights
+    // remove pastas antigas de luzes
     const children = lightsFolder.__folders ? Object.keys(lightsFolder.__folders) : [];
     children.forEach(name => {
         lightsFolder.removeFolder ? lightsFolder.removeFolder(lightsFolder.__folders[name]) : delete lightsFolder.__folders[name];
     });
 
-    // para cada luz cria um folder
+    // para cada luz cria uma pasta
     for (let i = 0; i < lights.length; i++) {
         (function (idx) {
             const L = lights[idx];
@@ -276,10 +276,10 @@ function syncLightsGui() {
 
             lf.add(L, "enabled").name("enabled");
             lf.add(L, "type", { Point: 0, Directional: 1, Spotlight: 2 }).name("type").onChange((newType) => {
-                // Convert to number to ensure proper comparison
+                // Converte para número para garantir comparação correta
                 L.type = parseInt(newType);
                 
-                // When changing away from spotlight, disable followCamera
+                // Ao mudar para longe do spotlight, desativa followCamera
                 if (L.type !== 2) {
                     L.followCamera = false;
                     L.isInCameraSpace = false;
@@ -293,12 +293,12 @@ function syncLightsGui() {
             if (L.type === 2) {
                 lf.add(L, "followCamera").name("Follow Camera").onChange((val) => {
                     if (val) {
-                        // Switch to camera space
+                        // Mudar para o espaço da câmara
                         L.isInCameraSpace = true;
                         L.position = [0.0, 0.0, 0.0, 1.0];
                         L.direction = [0.0, 0.0, -1.0];
                     } else {
-                        // Switch to world space with default values
+                        // Mudar para o espaço do mundo com valores default
                         L.isInCameraSpace = false;
                         L.position = [0.0, 4.0, 0.0, 1.0];
                         L.direction = [0.0, -1.0, 0.0];
@@ -309,15 +309,15 @@ function syncLightsGui() {
                 lf.add(L, "cutoff").min(0).max(50).step(0.1).name("cutoff (exp)");
             }
 
-            // Coordinate space toggle - only hide for spotlights actively following camera
+            // Alternância de espaço de coordenadas. Ocultar apenas para spotlights que seguem a câmara
             if (!(L.type === 2 && L.followCamera)) {
                 lf.add(L, "isInCameraSpace").name("Camera Space").onChange((val) => {
                     if (!val) {
-                        // Switching to world space - reset to default world values
+                        // Mudança para espaço do mundo. Repor valores default
                         L.position = [0.0, 4.0, 0.0, 1.0];
                         L.direction = [0.0, -1.0, 0.0];
                     } else {
-                        // Switching to camera space - reset to default camera values
+                        // Mudança para espaço da câmara. Repor valores default
                         L.position = [0.0, 0.0, 0.0, 1.0];
                         L.direction = [0.0, 0.0, -1.0];
                     }
@@ -329,7 +329,7 @@ function syncLightsGui() {
             lf.add(L, "linearAtt").min(0).max(5).step(0.01).name("linearAtt");
             lf.add(L, "quadraticAtt").min(0).max(5).step(0.01).name("quadraticAtt");
 
-            // Position controls - editable when not following camera
+            // Controlos de posição (editáveis quando não segue a câmara)
             const canEditPosition = (L.type !== 2 || !L.followCamera);
             if (canEditPosition) {
                 const posFolder = lf.addFolder("position");
@@ -345,7 +345,7 @@ function syncLightsGui() {
                 posFolder.add(L.position, 3).name("w").listen().domElement.style.pointerEvents = "none";
             }
 
-            // Direction controls - editable for directional lights and spotlights (when not following camera)
+            // Controlos de direção (editáveis para luzes direcionais e spotlights que não estão a seguir a câmara))
             const canEditDirection = (L.type == 1 || (L.type == 2 && !L.followCamera));
             if (canEditDirection) {
                 const dirFolder = lf.addFolder("direction");
@@ -371,12 +371,11 @@ function syncLightsGui() {
 function updateCameraSpotlight() {
     for (let i = 0; i < lights.length; i++) {
         const L = lights[i];
-        // Only spotlights can follow camera
+        // Apenas spotlights podem seguir a câmara
         if (L.type === 2 && L.followCamera) {
-            // Set light in camera space: position above camera,
-            // direction pointing straight forward along -Z
+            // Define luz no espaço da câmara com a direção a apontar em frente ao longo de -Z
             L.position[0] = 0.0;
-            L.position[1] = 0.0;   // Slightly above eye level
+            L.position[1] = 0.25;
             L.position[2] = 0.0;
             L.position[3] = 1.0;
             
@@ -385,8 +384,6 @@ function updateCameraSpotlight() {
             L.direction[2] = -1.0;
             
             L.isInCameraSpace = true;
-        } else if (!L.isInCameraSpace) {
-            // Light is in world space (no change needed)
         }
     }
 }
@@ -402,11 +399,11 @@ function resetCamera() {
 
 // adiciona uma luz (se ainda houver espaço)
 function addLight() {
-    if (lights.length >= MAX_LIGHTS) return alert(`Máx. ${MAX_LIGHTS} lights atingido.`);
+    if (lights.length >= MAX_LIGHTS) return alert(`Máx. ${MAX_LIGHTS} luzes atingido.`);
     const L = createDefaultLight();
     L.position = [ (lights.length + 1) * 2.0, 4.0, 0.0, 1.0 ];
-    L.isInCameraSpace = false;  // New lights start in world space
-    L.followCamera = false;     // Don't follow camera by default
+    L.isInCameraSpace = false;  // Novas luzes começam no espaço do mundo
+    L.followCamera = false;     // Começam por não seguir a câmara
     lights.push(L);
     syncLightsGui();
 }
@@ -453,7 +450,7 @@ function cacheUniformLocations() {
     U_LOC.u_projection = gl.getUniformLocation(program, "u_projection");
     U_LOC.u_normals = gl.getUniformLocation(program, "u_normals");
 
-    // shading mode
+    // modo de shading
     U_LOC.u_shading_mode = gl.getUniformLocation(program, "u_shading_mode"); // 0=gouraud,1=phong
 
     U_LOC.u_material_Ka = gl.getUniformLocation(program, "u_material.Ka");
@@ -461,7 +458,7 @@ function cacheUniformLocations() {
     U_LOC.u_material_Ks = gl.getUniformLocation(program, "u_material.Ks");
     U_LOC.u_material_shininess = gl.getUniformLocation(program, "u_material.shininess");
 
-    // lights
+    // luzes
     U_LOC.u_n_lights = gl.getUniformLocation(program, "u_n_lights");
 }
 
@@ -491,7 +488,7 @@ function setupMouseControls() {
         const axis = vec3(-dy, -dx, 0);
         const rotation = rotate(0.5 * length(d), axis);
 
-        // recompute mView from current camera
+        // recalcula a mView da câmera
         const mView = lookAt(camera.eye, camera.at, camera.up);
 
         let eyeAt = subtract(camera.eye, camera.at);
@@ -523,7 +520,7 @@ function setupMouseControls() {
         down = false;
     });
 
-    // wheel: zoom / shift
+    // roda do rato: zoom / deslocamento
     window.addEventListener('wheel', function (event) {
         if (!event.altKey && !event.metaKey && !event.ctrlKey) { 
         const factor = 1 - event.deltaY / 1000;
@@ -557,18 +554,18 @@ function render(t) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(program);
 
-    // compute camera matrices
+    // calcular matrizes da câmara
     mView = lookAt(camera.eye, camera.at, camera.up);
     STACK.loadMatrix(mView);
 
     mProjection = perspective(camera.fovy, aspect, camera.near, camera.far);
 
-    // send matrices
+    // enviar matrizes
     gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
     gl.uniformMatrix4fv(U_LOC.u_projection, false, flatten(mProjection));
     gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
 
-    // shading mode uniform: 0 = gouraud, 1 = phong
+    // uniform do modo de shading: 0 = gouraud, 1 = phong
     const shadeMode = (flags.shading === 'gouraud') ? 0 : 1;
     if (U_LOC.u_shading_mode) gl.uniform1i(U_LOC.u_shading_mode, shadeMode);
 
@@ -578,7 +575,7 @@ function render(t) {
     gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array(bunnyMaterial.Ks));
     gl.uniform1f(U_LOC.u_material_shininess, bunnyMaterial.shininess);
 
-    // ENVIO DAS LIGHTS - SHADERS SEMPRE RECEBEM EM CAMERA SPACE
+    // enviar as luzes. LEMBRAR: SHADERS TÊM DE RECEBER SEMPRE NO ESPAÇO DA CÂMARA
     gl.uniform1i(U_LOC.u_n_lights, lights.length);
 
     for (let i = 0; i < lights.length; i++) {
@@ -594,37 +591,37 @@ function render(t) {
         gl.uniform3fv(gl.getUniformLocation(program, base + "diffuse"), new Float32Array(L.diffuse));
         gl.uniform3fv(gl.getUniformLocation(program, base + "specular"), new Float32Array(L.specular));
 
-        // Transform to camera space if needed
+        // Transformar para o espaço da câmara se necessário
         let pos_cam, ndir;
         
         const cameraViewMatrix = lookAt(camera.eye, camera.at, camera.up);
         
         if (L.isInCameraSpace) {
-            // Light is defined in camera space (e.g., camera-following spotlight)
-            // For camera-space lights, position and direction are relative to camera
-            // We send them directly - they're already in the correct coordinate system
+            // Luz definida no espaço da câmara (por ex., spotlight que segue a câmara)
+            // Para luzes em espaço de câmara, posição e direção são relativas à câmara
+            // Enviamos diretamente porque já estão no sistema de coordenadas correto
             pos_cam = vec4(L.position[0], L.position[1], L.position[2], L.position[3]);
             ndir = [L.direction[0], L.direction[1], L.direction[2]];
         } else {
-            // Light is in world space - transform to camera space
+            // Luz está no espaço do mundo portanto temos de transformar para o espaço da câmara
             
-            // Transform position (world -> camera space)
+            // Transformar posição (mundo -> espaço da câmara)
             const pos_world = vec4(L.position[0], L.position[1], L.position[2], L.position[3]);
             pos_cam = mult(cameraViewMatrix, pos_world);
 
-            // Transform direction (world -> camera space)
+            // Transformar direção (mundo -> espaço da câmara)
             const dir_world = vec4(L.direction[0], L.direction[1], L.direction[2], 0.0);
             const dir_cam4 = mult(cameraViewMatrix, dir_world);
             ndir = [dir_cam4[0], dir_cam4[1], dir_cam4[2]];
         }
         
-        // Normalize direction
+        // Normalizar direção
         ndir = normalize(vec3(ndir[0], ndir[1], ndir[2]));
 
         gl.uniform4fv(gl.getUniformLocation(program, base + "position"), flatten(pos_cam));
         gl.uniform3fv(gl.getUniformLocation(program, base + "direction"), flatten(ndir));
 
-        // Spotlight / attenuation params
+        // Passar os parâmetros do spotlight e a atenuação
         gl.uniform1f(gl.getUniformLocation(program, base + "aperture"), L.aperture * Math.PI / 180.0);
         gl.uniform1f(gl.getUniformLocation(program, base + "cutoff"), L.cutoff);
 

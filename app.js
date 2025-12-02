@@ -19,12 +19,12 @@ function createDefaultLight() {
     enabled: true,
     // 0 = point, 1 = directional, 2 = spotlight
     type: 2,  // Start as spotlight
-    ambient: [30, 30, 30],
-    diffuse: [200, 200, 200],
-    specular: [255, 255, 255],
+    ambient: [50, 50, 50],
+    diffuse: [60, 60, 60],
+    specular: [78, 69, 35],
     position: [0.0, 0.0, 0.0, 1.0],
     direction: [0.0, 0.0, -1.0],
-    aperture: 30.0, 
+    aperture: 12.0, 
     cutoff: 10.0,
     constantAtt: 1.0,
     linearAtt: 0.0,
@@ -34,7 +34,44 @@ function createDefaultLight() {
   };
 }
 
-let lights = [ createDefaultLight() ];
+function createInitialExtraLights() {
+    return [{
+        enabled: true,
+        // 0 = point, 1 = directional, 2 = spotlight
+        type: 0,
+        ambient: [50, 50, 50],
+        diffuse: [60, 60, 60],
+        specular: [200, 200, 200],
+        position: [0.97, 10.0, -3.93, 1.0],
+        direction: [0.0, 0.0, -1.0],
+        aperture: 30.0, 
+        cutoff: 10.0,
+        constantAtt: 1.0,
+        linearAtt: 0.0,
+        quadraticAtt: 0.0,
+        followCamera: false,
+        isInCameraSpace: false
+    },
+    {
+        enabled: true,
+        // 0 = point, 1 = directional, 2 = spotlight
+        type: 1,
+        ambient: [50, 50, 50],
+        diffuse: [60, 60, 60],
+        specular: [200, 200, 200],
+        position: [0.0, 0.0, 0.0, 1.0],
+        direction: [0.32, 0.0, -0.26],
+        aperture: 30.0, 
+        cutoff: 10.0,
+        constantAtt: 1.0,
+        linearAtt: 0.0,
+        quadraticAtt: 0.0,
+        followCamera: false,
+        isInCameraSpace: false
+    }]
+}
+
+let lights = [ createDefaultLight(), ...createInitialExtraLights() ];
 let gui;
 let lightsFolder;
 let program;
@@ -59,12 +96,40 @@ let flags = {
   shading: 'phong' // 'phong' ou 'gouraud'
 };
 
-// Bunny material configurável (0..255 para cores)
+// Materials for each object (0..255 for colors)
 let bunnyMaterial = {
-  Ka: [50, 30, 30],
-  Kd: [200, 120, 80],
+  Ka: [180, 88, 88],
+  Kd: [219, 185, 185],
   Ks: [255, 255, 255],
-  shininess: 32.0
+  shininess: 256.0
+};
+
+let floorMaterial = {
+  Ka: [255, 150, 56],
+  Kd: [84, 84, 84],
+  Ks: [8, 8, 8],
+  shininess: 1.0
+};
+
+let torusMaterial = {
+  Ka: [61, 134, 43],
+  Kd: [200, 200, 200],
+  Ks: [255, 255, 255],
+  shininess: 256.0
+};
+
+let cubeMaterial = {
+  Ka: [182, 67, 70],
+  Kd: [183, 36, 36],
+  Ks: [255, 255, 255],
+  shininess: 256.0
+};
+
+let cylinderMaterial = {
+  Ka: [0, 125, 92],
+  Kd: [200, 200, 200],
+  Ks: [255, 255, 255],
+  shininess: 256.0
 };
 
 // placeholders para uniforms locations
@@ -144,12 +209,43 @@ function setupGui() {
     up.add(camera.up, 1).step(0.01).min(-1).max(1).listen().name("y");
     up.add(camera.up, 2).step(0.01).min(-1).max(1).listen().name("z");
 
+    // Materials folder
+    const materialsFolder = gui.addFolder("Materials");
+    
+    // Floor material
+    const floorMatGui = materialsFolder.addFolder("Floor");
+    floorMatGui.addColor(floorMaterial, "Ka").name("Ka (ambient)");
+    floorMatGui.addColor(floorMaterial, "Kd").name("Kd (diffuse)");
+    floorMatGui.addColor(floorMaterial, "Ks").name("Ks (specular)");
+    floorMatGui.add(floorMaterial, "shininess").min(1).max(256).step(1);
+    
     // Bunny material
-    const matGui = gui.addFolder("Bunny material");
-    matGui.addColor(bunnyMaterial, "Ka").name("Ka (ambient)");
-    matGui.addColor(bunnyMaterial, "Kd").name("Kd (diffuse)");
-    matGui.addColor(bunnyMaterial, "Ks").name("Ks (specular)");
-    matGui.add(bunnyMaterial, "shininess").min(1).max(256).step(1);
+    const bunnyMatGui = materialsFolder.addFolder("Bunny");
+    bunnyMatGui.addColor(bunnyMaterial, "Ka").name("Ka (ambient)");
+    bunnyMatGui.addColor(bunnyMaterial, "Kd").name("Kd (diffuse)");
+    bunnyMatGui.addColor(bunnyMaterial, "Ks").name("Ks (specular)");
+    bunnyMatGui.add(bunnyMaterial, "shininess").min(1).max(256).step(1);
+    
+    // Torus material
+    const torusMatGui = materialsFolder.addFolder("Torus");
+    torusMatGui.addColor(torusMaterial, "Ka").name("Ka (ambient)");
+    torusMatGui.addColor(torusMaterial, "Kd").name("Kd (diffuse)");
+    torusMatGui.addColor(torusMaterial, "Ks").name("Ks (specular)");
+    torusMatGui.add(torusMaterial, "shininess").min(1).max(256).step(1);
+    
+    // Cube material
+    const cubeMatGui = materialsFolder.addFolder("Cube");
+    cubeMatGui.addColor(cubeMaterial, "Ka").name("Ka (ambient)");
+    cubeMatGui.addColor(cubeMaterial, "Kd").name("Kd (diffuse)");
+    cubeMatGui.addColor(cubeMaterial, "Ks").name("Ks (specular)");
+    cubeMatGui.add(cubeMaterial, "shininess").min(1).max(256).step(1);
+    
+    // Cylinder material
+    const cylinderMatGui = materialsFolder.addFolder("Cylinder");
+    cylinderMatGui.addColor(cylinderMaterial, "Ka").name("Ka (ambient)");
+    cylinderMatGui.addColor(cylinderMaterial, "Kd").name("Kd (diffuse)");
+    cylinderMatGui.addColor(cylinderMaterial, "Ks").name("Ks (specular)");
+    cylinderMatGui.add(cylinderMaterial, "shininess").min(1).max(256).step(1);
 
     const guiContainer = gui.domElement;
 
@@ -277,9 +373,10 @@ function updateCameraSpotlight() {
         const L = lights[i];
         // Only spotlights can follow camera
         if (L.type === 2 && L.followCamera) {
-            // Set light in camera space: position at origin, direction along -Z
+            // Set light in camera space: position above camera,
+            // direction pointing straight forward along -Z
             L.position[0] = 0.0;
-            L.position[1] = 0.0;
+            L.position[1] = 0.0;   // Slightly above eye level
             L.position[2] = 0.0;
             L.position[3] = 1.0;
             
@@ -420,12 +517,10 @@ function setupMouseControls() {
         down = true;
         lastX = event.offsetX;
         lastY = event.offsetY;
-        gl.clearColor(0.15, 0.0, 0.0, 1.0);
     });
 
     canvas.addEventListener('mouseup', function (event) {
         down = false;
-        gl.clearColor(0.0, 0.0, 0.0, 1.0);
     });
 
     // wheel: zoom / shift
@@ -502,13 +597,16 @@ function render(t) {
         // Transform to camera space if needed
         let pos_cam, ndir;
         
+        const cameraViewMatrix = lookAt(camera.eye, camera.at, camera.up);
+        
         if (L.isInCameraSpace) {
-            // Light is already in camera space (e.g., camera-following spotlight)
+            // Light is defined in camera space (e.g., camera-following spotlight)
+            // For camera-space lights, position and direction are relative to camera
+            // We send them directly - they're already in the correct coordinate system
             pos_cam = vec4(L.position[0], L.position[1], L.position[2], L.position[3]);
             ndir = [L.direction[0], L.direction[1], L.direction[2]];
         } else {
             // Light is in world space - transform to camera space
-            const cameraViewMatrix = lookAt(camera.eye, camera.at, camera.up);
             
             // Transform position (world -> camera space)
             const pos_world = vec4(L.position[0], L.position[1], L.position[2], L.position[3]);
@@ -521,10 +619,10 @@ function render(t) {
         }
         
         // Normalize direction
-        ndir = normalize(ndir);
+        ndir = normalize(vec3(ndir[0], ndir[1], ndir[2]));
 
         gl.uniform4fv(gl.getUniformLocation(program, base + "position"), flatten(pos_cam));
-        gl.uniform3fv(gl.getUniformLocation(program, base + "direction"), new Float32Array(ndir));
+        gl.uniform3fv(gl.getUniformLocation(program, base + "direction"), flatten(ndir));
 
         // Spotlight / attenuation params
         gl.uniform1f(gl.getUniformLocation(program, base + "aperture"), L.aperture * Math.PI / 180.0);
@@ -539,13 +637,14 @@ function render(t) {
 }
 
 function drawScene() {
+    // Floor
     STACK.pushMatrix();
     STACK.multTranslation([0, -0.25, 0]);
     STACK.multScale([8.0, 0.5, 8.0]);
-    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([80, 80, 80]));
-    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([100, 100, 100]));
-    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([10, 10, 10]));
-    gl.uniform1f(U_LOC.u_material_shininess, 5.0); 
+    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array(floorMaterial.Ka));
+    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array(floorMaterial.Kd));
+    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array(floorMaterial.Ks));
+    gl.uniform1f(U_LOC.u_material_shininess, floorMaterial.shininess); 
 
     gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
     gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
@@ -573,10 +672,10 @@ function drawScene() {
     STACK.multTranslation([-1.5, 0.27, 1.5]);
     STACK.multScale([1.6, 1.6, 1.6]);
 
-    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([20, 20, 60]));
-    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([80, 80, 200]));
-    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([200, 200, 255]));
-    gl.uniform1f(U_LOC.u_material_shininess, 64.0);
+    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array(torusMaterial.Ka));
+    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array(torusMaterial.Kd));
+    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array(torusMaterial.Ks));
+    gl.uniform1f(U_LOC.u_material_shininess, torusMaterial.shininess);
 
     gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
     gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
@@ -588,10 +687,10 @@ function drawScene() {
     STACK.multTranslation([-1.5, 0.75, -1.5]);
     STACK.multScale([1.5, 1.5, 1.5]);
 
-    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([40, 10, 10]));
-    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([200, 60, 60]));
-    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([255, 200, 200]));
-    gl.uniform1f(U_LOC.u_material_shininess, 32.0);
+    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array(cubeMaterial.Ka));
+    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array(cubeMaterial.Kd));
+    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array(cubeMaterial.Ks));
+    gl.uniform1f(U_LOC.u_material_shininess, cubeMaterial.shininess);
 
     gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
     gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));
@@ -603,10 +702,10 @@ function drawScene() {
     STACK.multTranslation([1.5, 0.80, -1.5]);
     STACK.multScale([1.6, 1.6, 1.6]);
 
-    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array([10, 30, 10]));
-    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array([60, 160, 60]));
-    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array([200, 255, 200]));
-    gl.uniform1f(U_LOC.u_material_shininess, 32.0);
+    gl.uniform3fv(U_LOC.u_material_Ka, new Float32Array(cylinderMaterial.Ka));
+    gl.uniform3fv(U_LOC.u_material_Kd, new Float32Array(cylinderMaterial.Kd));
+    gl.uniform3fv(U_LOC.u_material_Ks, new Float32Array(cylinderMaterial.Ks));
+    gl.uniform1f(U_LOC.u_material_shininess, cylinderMaterial.shininess);
 
     gl.uniformMatrix4fv(U_LOC.u_model_view, false, flatten(STACK.modelView()));
     gl.uniformMatrix4fv(U_LOC.u_normals, false, flatten(normalMatrix(STACK.modelView())));

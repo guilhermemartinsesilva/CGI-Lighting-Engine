@@ -95,13 +95,13 @@ void main() {
 
             float spotFactor = 1.0;
             if (L.type == 2) {
-                float cosAlpha = dot(Ldir, -normalize(L.direction));
+                float cosAlpha = dot(-Ldir, normalize(L.direction));
                 float cosAperture = cos(L.aperture);
 
                 if (cosAlpha <= cosAperture)
                     spotFactor = 0.0;
                 else
-                    spotFactor = pow(max(cosAlpha, 0.0), L.cutoff);
+                    spotFactor = pow(cosAlpha, L.cutoff);
             }
 
             result += Ia * Ka;
